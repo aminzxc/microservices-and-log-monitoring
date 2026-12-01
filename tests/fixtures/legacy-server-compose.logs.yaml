@@ -1,0 +1,31 @@
+# Combined with the existing compose.yaml; existing service and volume names stay intact.
+services:
+  loki:
+    image: grafana/loki:3.7.10
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/config.yaml
+      - -config.expand-env=true
+    environment:
+      LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-360h}
+    ports:
+      - target: 3100
+        published: "${LOKI_PORT:-3100}"
+        host_ip: ${LOKI_BIND_IP:?Run the logging installer for central first}
+        protocol: tcp
+    volumes:
+      - ./loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    labels:
+      monitoring.exclude: "true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  loki-data:

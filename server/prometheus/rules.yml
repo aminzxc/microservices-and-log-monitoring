@@ -1,0 +1,35 @@
+groups:
+  - name: compose-monitoring
+    rules:
+      - record: compose:engine_fresh
+        expr: |
+          max by (docker_host) (
+            ((time() - compose_engine_last_seen_seconds < bool 45)
+             * (time() - compose_engine_last_seen_seconds >= bool -5))
+            and on (job, instance) (up{job="telegraf"} == 1)
+          )
+          or on (docker_host)
+            max by (docker_host) (up{job="telegraf"} * 0)
+      - record: compose:container_state
+        expr: |
+          max by (docker_host, project, service, container, container_id) (
+            (compose_container_state
+              and (time() - compose_container_state_seen_seconds < 45))
+            and on (docker_host) (compose:engine_fresh == 1)
+          )
+      - record: compose:container_cpu_percent
+        expr: |
+          max by (docker_host, project, service, container, container_id) (
+            compose_container_cpu_percent
+            and (time() - compose_container_cpu_seen_seconds < 45)
+          )
+          and on (docker_host, project, service, container, container_id)
+            ((compose:container_state == 1) or (compose:container_state == 4))
+      - record: compose:container_memory_bytes
+        expr: |
+          max by (docker_host, project, service, container, container_id) (
+            compose_container_memory_bytes
+            and (time() - compose_container_memory_seen_seconds < 45)
+          )
+          and on (docker_host, project, service, container, container_id)
+            ((compose:container_state == 1) or (compose:container_state == 4))

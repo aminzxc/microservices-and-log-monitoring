@@ -1,0 +1,6 @@
+**/.env
+**/__pycache__/
+**/.hosts.lock
+**/.monitoring-upgrade.lock
+**/.monitoring-backups/
+server/grafana/dashboards/hosts/*.json

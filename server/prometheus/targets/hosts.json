@@ -1,0 +1,10 @@
+[
+  {
+    "labels": {
+      "docker_host": "terraform"
+    },
+    "targets": [
+      "172.24.11.123:9273"
+    ]
+  }
+]

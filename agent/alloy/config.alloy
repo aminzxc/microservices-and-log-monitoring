@@ -1,0 +1,83 @@
+logging {
+  level = "info"
+}
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "compose_containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_monitoring_exclude"]
+    regex         = "(?i:true)"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_logs_exclude"]
+    regex         = "(?i:true)"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    replacement   = "$1"
+    target_label  = "container"
+  }
+}
+
+discovery.relabel "log_stream" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "compose_logs" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.compose_containers.output
+  labels        = { docker_host = sys.env("MONITOR_HOST") }
+  relabel_rules = discovery.relabel.log_stream.rules
+  forward_to    = [loki.process.age_guard.receiver]
+}
+
+loki.process "age_guard" {
+  // Docker supplies the entry timestamp. Skip history outside Loki's acceptance window.
+  // Keep this at or below central limits_config.reject_old_samples_max_age.
+  stage.drop {
+    older_than          = "360h"
+    drop_counter_reason = "older_than_15d"
+  }
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  endpoint {
+    url                 = sys.env("LOKI_URL")
+    batch_wait          = "1s"
+    min_backoff_period  = "500ms"
+    max_backoff_period  = "30s"
+    max_backoff_retries = 0
+  }
+}

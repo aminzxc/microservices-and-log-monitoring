@@ -1,0 +1,82 @@
+{
+  "agent": {
+    ".env.example": [
+      "387b033a969e2e318d0ca473b3cfc86240f716745a8388cefc4195247b38382f"
+    ],
+    "alloy/config.alloy": [
+      "ec67719faf63c9a5d37403d16b05f9f13bc6cfe40a78222819e9adde5fe34f7c",
+      "d75387d5b30b6b1cc9c72b43d7f35b9e0d19eae69446c176b9af97f350f7b6c0"
+    ],
+    "compose.logs.yaml": [
+      "26fac9d973ba8afc8673a546cc04916eab5efd6820bcde54a27dbc6605662bbb"
+    ],
+    "compose.yaml": [
+      "e073a1d16a6d3f8d0faa69c5d5aad8bf5ad4259ef578c9045159e4c2cee34f1a"
+    ],
+    "init.py": [
+      "e850a2969782a0356cd10a208c420e694209a42fe38ea0a93578f7ebc508cf17"
+    ],
+    "telegraf/normalize.star": [
+      "6bf818572eff4cea4f94b62e85067d52339c3139087aaf9b4650ca3475daa1b7"
+    ],
+    "telegraf/telegraf.conf": [
+      "b2e1a3c6e9f51b7aadd75ef755dd77b5c5742412e784745b321c8cf08d5fc9e6"
+    ]
+  },
+  "server": {
+    ".env.example": [
+      "7b20a428e3919a06be86be8a565eed18c91beff10e0ed38d9c5aa6e0f46dd2b9"
+    ],
+    "compose.logs.yaml": [
+      "af9cd7310d44996b999050ebf73c763e1e2e9152038c367648e038030b48fe25"
+    ],
+    "compose.yaml": [
+      "169e187e370aabe224754d0fcf9f1c718a75d8c0057e3dc4f4cfe1883dccee6f"
+    ],
+    "grafana/dashboards/hosts/.gitkeep": [
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grafana/dashboards/servers.json": [
+      "79b14cadb2f06fd8937c6222f8dd8afbd3b052cb00a540757b40d5101a32ab4a"
+    ],
+    "grafana/provisioning/alerting/.gitkeep": [
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grafana/provisioning/dashboards/default.yaml": [
+      "5f9b2341b058a12890ec6f48db0e2e3fc41a185a865323d6b789d276b33b219f"
+    ],
+    "grafana/provisioning/datasources/loki.yaml": [
+      "3808900bd469c4e6effe41385033879448d1065f9e9c4a649fd6d02942e4cbab"
+    ],
+    "grafana/provisioning/datasources/prometheus.yaml": [
+      "0029ad7d0f29b9e1bdd9c1dd76b98460f6b976c8a5041d8c8489e291e4ae9d72"
+    ],
+    "grafana/provisioning/plugins/.gitkeep": [
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "hosts.json": [
+      "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    ],
+    "hosts.py": [
+      "442d6aca1253d818a9030fef1336ae817f7f6f5c9f150030a81c3083ee334a3d"
+    ],
+    "init.py": [
+      "9167c93e77c323923a7599644e5e6f30a96d4bb3724ceb9140a0cf467dde5b0e"
+    ],
+    "loki/config.yaml": [
+      "f73364c7ac36ac6ec988b20050658408c1e26e53c75bdc48c37696a742ac5605"
+    ],
+    "prometheus/prometheus.yml": [
+      "be679b16853402b7d6da873c9173024653043f60b4dcf60c64dfea65db84c80a"
+    ],
+    "prometheus/rules.yml": [
+      "82502af4f4f5ff5155fdd784d17f465cecde33800066b76224914080e59f1fd3"
+    ],
+    "prometheus/targets/hosts.json": [
+      "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    ],
+    "templates/host-dashboard.json": [
+      "a9d3a4e80ee3a10d74534b156d659064f57469d14210174b71af6e37c1ad3da8"
+    ]
+  }
+}
