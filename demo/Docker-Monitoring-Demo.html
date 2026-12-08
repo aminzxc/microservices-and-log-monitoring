@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker monitoring | Incident walkthrough</title>
+<style>
+  :root { color-scheme: dark; --bg:#101820; --panel:#18252f; --line:#354956; --text:#f2f7f9; --muted:#b6c8d0; --mint:#78e3bf; --amber:#ffd18c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:1rem/1.55 system-ui,sans-serif; }
+  main { width:min(1060px,100% - 2rem); margin:0 auto; padding:2.8rem 0 3rem; }
+  h1,h2,p { margin:0; }
+  h1 { font-size:clamp(2rem,4.7vw,3.8rem); line-height:1.04; letter-spacing:-.045em; }
+  h2 { font-size:1.1rem; }
+  .eyebrow { color:var(--mint); font:700 .78rem/1.4 ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase; }
+  .subtitle { color:var(--muted); margin:.7rem 0 1.4rem; max-width:67ch; }
+  .flows { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:.8rem; }
+  .flow { border:1px solid var(--line); padding:.65rem .85rem; border-radius:.6rem; }
+  .flow strong { color:var(--mint); margin-right:.6rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:1.4rem 0 .75rem; }
+  button,input,select { font:inherit; }
+  button,select,input { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:.45rem; padding:.45rem .7rem; }
+  button { cursor:pointer; }
+  button[aria-pressed=true] { border-color:var(--mint); color:var(--mint); }
+  :focus-visible { outline:2px solid var(--mint); outline-offset:3px; }
+  #step-note { padding:.85rem 1rem; border-left:3px solid var(--mint); background:var(--panel); margin-bottom:.85rem; }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr)); gap:.7rem; margin-bottom:.75rem; }
+  .metric,.panel { background:var(--panel); border:1px solid var(--line); border-radius:.65rem; padding:.9rem 1rem; }
+  .metric span { color:var(--muted); display:block; font-size:.84rem; }
+  .metric output { display:block; font-size:1.55rem; font-weight:700; line-height:1.25; }
+  .metric .warn { color:var(--amber); }
+  .panels { display:grid; grid-template-columns:1.15fr 1fr; gap:.75rem; }
+  .panel { min-width:0; }
+  .panel p { color:var(--muted); font-size:.84rem; }
+  canvas { display:block; width:100%; height:230px; margin:.4rem 0 0; }
+  .filters { display:grid; grid-template-columns:1fr 1fr; gap:.55rem; margin:.6rem 0; }
+  .filters label { font-size:.8rem; color:var(--muted); }
+  .filters select,.filters input { width:100%; display:block; margin-top:.15rem; }
+  .query { grid-column:1/-1; }
+  .logs { padding:0; list-style:none; margin:.25rem 0 0; }
+  .logs li { border-top:1px solid var(--line); padding:.5rem 0; }
+  .logs time,.logs code { color:var(--muted); font-size:.79rem; }
+  .logs code { display:block; overflow-wrap:anywhere; color:var(--text); }
+  .logs .stderr { color:var(--amber); }
+  @media(max-width:720px) { .panels { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Incident walkthrough · Synthetic data</p>
+  <h1>Docker monitoring demo</h1>
+  <p class="subtitle">Follow a restart loop from container metrics to logs, then check whether the service recovered. The demo runs offline with fictional hosts, measurements and logs.</p>
+  <div class="flows" aria-label="Monitoring architecture">
+    <p class="flow"><strong>Metrics</strong> Telegraf → Prometheus → Grafana</p>
+    <p class="flow"><strong>Logs</strong> Alloy → Loki → Grafana</p>
+  </div>
+  <nav class="controls" aria-label="Incident phase">
+    <button type="button" data-phase="baseline" aria-pressed="false">Baseline</button>
+    <button type="button" data-phase="incident" aria-pressed="true">Investigate restart loop</button>
+    <button type="button" data-phase="recovery" aria-pressed="false">Verify recovery</button>
+  </nav>
+  <p id="step-note" aria-live="polite"></p>
+  <div class="metrics" aria-label="Current container metrics">
+    <div class="metric"><span>Running containers</span><output id="running"></output></div>
+    <div class="metric"><span>Restarting containers</span><output id="restarting"></output></div>
+    <div class="metric"><span>API CPU</span><output id="cpu"></output></div>
+    <div class="metric"><span>API RAM</span><output id="ram"></output></div>
+  </div>
+  <div class="panels">
+    <section class="panel">
+      <h2>CPU by service</h2>
+      <p>demo-node · checkout-demo · api · 100% = one CPU core</p>
+      <canvas id="chart" role="img"></canvas>
+      <p id="chart-summary"></p>
+    </section>
+    <section class="panel">
+      <h2>Container logs</h2>
+      <p>Filter synthetic logs within the selected phase.</p>
+      <div class="filters">
+        <label>Container<select id="container"><option value="">All containers</option><option>api-1</option><option>worker-1</option><option>db-1</option></select></label>
+        <label>Stream<select id="stream"><option value="">Both</option><option>stdout</option><option>stderr</option></select></label>
+        <label class="query">Search logs<input id="query" type="search" placeholder="e.g. timeout" autocomplete="off"></label>
+      </div>
+      <ul class="logs" id="logs" aria-live="polite"></ul>
+    </section>
+  </div>
+</main>
+<script>
+  const phases = {
+    baseline: {
+      time: ['09:00','09:20'], running: 3, restarting: 0, ram: 260,
+      cpu: [12,16,15,20,14,18,16,22,17,14,18],
+      note: 'Establish a baseline. All three containers are running. The API uses 18% of one core at the end of this window.',
+      logs: [
+        ['09:14:00','db-1','stdout','database ready for connections'],
+        ['09:17:12','worker-1','stdout','job processed'],
+        ['09:19:55','api-1','stdout','GET /health returned 200']
+      ]
+    },
+    incident: {
+      time: ['09:20','09:40'], running: 2, restarting: 1, ram: 510,
+      cpu: [18,20,24,49,86,95,72,93,76,92,86],
+      note: 'The API is restarting and CPU is spiking. Filter to api-1 and stderr, then search for “timeout”. The logs point to database connectivity as the next check.',
+      logs: [
+        ['09:27:04','api-1','stderr','database connection timeout'],
+        ['09:27:06','api-1','stderr','startup checks failed; exiting'],
+        ['09:28:00','worker-1','stdout','waiting for API readiness'],
+        ['09:29:31','api-1','stderr','database connection timeout'],
+        ['09:32:18','db-1','stdout','database ready for connections']
+      ]
+    },
+    recovery: {
+      time: ['09:40','10:00'], running: 3, restarting: 0, ram: 275,
+      cpu: [86,62,41,26,23,19,21,17,18,19,18],
+      note: 'The demo restores API-to-database connectivity. Restarting returns to zero and CPU settles at 18%. Confirm the successful health requests in the API logs as well.',
+      logs: [
+        ['09:43:18','api-1','stdout','database connection established'],
+        ['09:44:07','api-1','stdout','GET /health returned 200'],
+        ['09:52:15','worker-1','stdout','job processed'],
+        ['09:59:52','api-1','stdout','GET /health returned 200']
+      ]
+    }
+  };
+  const get = id => document.getElementById(id);
+  const last = values => values[values.length - 1];
+  let activePhase = 'incident';
+  const chart = get('chart');
+
+  function drawChart(phase) {
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.max(chart.clientWidth, 190);
+    const height = 230;
+    chart.width = width * ratio;
+    chart.height = height * ratio;
+    const g = chart.getContext('2d');
+    g.scale(ratio, ratio);
+    const left = 44, top = 14, right = width - 18, bottom = 194;
+    const y = value => bottom - value * (bottom - top) / 100;
+    g.font = '12px system-ui';
+    [0,25,50,75,100].forEach(value => {
+      g.strokeStyle = '#354956';
+      g.beginPath(); g.moveTo(left,y(value)); g.lineTo(right,y(value)); g.stroke();
+      g.fillStyle = '#b6c8d0';
+      g.fillText(value + '%', 0, y(value) + 4);
+    });
+    g.fillText(phase.time[0], left, 217);
+    g.fillText(phase.time[1], right - 35, 217);
+    g.strokeStyle = activePhase === 'incident' ? '#ffd18c' : '#78e3bf';
+    g.lineWidth = 3;
+    g.lineJoin = 'round';
+    g.beginPath();
+    phase.cpu.forEach((value,i) => {
+      const x = left + i * (right - left) / (phase.cpu.length - 1);
+      if (i === 0) g.moveTo(x,y(value));
+      else g.lineTo(x,y(value));
+    });
+    g.stroke();
+  }
+
+  function renderLogs() {
+    const container = get('container').value;
+    const stream = get('stream').value;
+    const query = get('query').value.trim().toLowerCase();
+    const filtered = phases[activePhase].logs.filter(([time,name,channel,message]) =>
+      (!container || name === container) && (!stream || channel === stream) &&
+      (!query || [time,name,channel,message].join(' ').toLowerCase().includes(query)));
+    const rows = filtered.map(([time,name,channel,message]) => {
+      const li = document.createElement('li');
+      const heading = document.createElement('time');
+      heading.textContent = [time,name,channel].join(' · ');
+      if (channel === 'stderr') heading.className = 'stderr';
+      const detail = document.createElement('code');
+      detail.textContent = message;
+      li.append(heading,detail);
+      return li;
+    });
+    if (!rows.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'No matching logs in this phase.';
+      rows.push(empty);
+    }
+    get('logs').replaceChildren(...rows);
+  }
+
+  function renderPhase() {
+    const phase = phases[activePhase];
+    document.querySelectorAll('[data-phase]').forEach(button =>
+      button.setAttribute('aria-pressed',String(button.dataset.phase === activePhase)));
+    get('step-note').textContent = phase.note;
+    get('running').textContent = phase.running + ' / 3';
+    get('restarting').textContent = phase.restarting;
+    get('restarting').classList.toggle('warn',phase.restarting > 0);
+    get('cpu').textContent = last(phase.cpu) + '%';
+    get('ram').textContent = phase.ram + ' MiB';
+    const summary = 'From ' + phase.time[0] + ' to ' + phase.time[1] + ', API CPU peaks at ' +
+      Math.max(...phase.cpu) + '% and ends at ' + last(phase.cpu) + '% of one core.';
+    chart.setAttribute('aria-label',summary);
+    get('chart-summary').textContent = summary;
+    drawChart(phase);
+    renderLogs();
+  }
+
+  document.querySelectorAll('[data-phase]').forEach(button => button.addEventListener('click',() => {
+    activePhase = button.dataset.phase;
+    get('query').value = '';
+    get('stream').value = '';
+    get('container').value = '';
+    renderPhase();
+  }));
+  ['container','stream','query'].forEach(id => get(id).addEventListener('input',renderLogs));
+  window.addEventListener('resize',() => drawChart(phases[activePhase]));
+  renderPhase();
+</script>
+</body>
+</html>
