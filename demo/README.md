@@ -17,6 +17,12 @@ The example uses a synthetic API restart loop with three containers.
 
 [View the illustrated LinkedIn walkthrough](https://www.linkedin.com/feed/update/urn:li:activity:7535971450525011969/).
 
+## Grafana screenshot
+
+![Grafana with a synthetic signal, a restart count comparison, and sample API logs](Grafana-Synthetic-Demo.jpg)
+
+The left panel uses Grafana’s built-in Random Walk. The right panel shows the synthetic incident values and sample logs from the walkthrough.
+
 ## Run the offline demo
 
 Download [Docker-Monitoring-Demo.html](Docker-Monitoring-Demo.html) and open it in a browser. Select a phase and filter logs by container, stream, or search text. The demo uses synthetic data and runs with no external requests.
